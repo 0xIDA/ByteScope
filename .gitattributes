@@ -1,0 +1,6 @@
+# A unified patch needs its single-space context marker on blank context lines.
+*.patch whitespace=-blank-at-eol
+*.sh text eol=lf
+web/format.js text eol=lf
+tests/fixtures/** -text
+testbins/** -text

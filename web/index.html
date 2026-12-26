@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark">
+<title>ByteScope · Binary Analysis Workbench</title><link rel="stylesheet" href="./workbench.css">
+</head>
+<body>
+<div class="app" id="app">
+<header class="masthead">
+  <div class="brand"><b aria-hidden="true">▞▞</b> ByteScope <small id="version"></small></div>
+  <nav class="modes" aria-label="Workbench navigation">
+    <button data-action="file-view" aria-label="File workbench">Workbench</button>
+    <button data-action="batch-view" aria-label="Batch" title="Batch (b)">Batch</button>
+    <button data-action="certificates-view" aria-label="Certificates in all files">Certificates</button>
+  </nav>
+  <span class="spacer"></span>
+  <span id="loading" role="status">Loading engine…</span>
+  <nav class="tools" aria-label="Panel controls">
+    <button id="toggle-files" data-action="toggle-side" aria-label="Files panel" aria-controls="files-panel"><kbd>f</kbd> Files</button>
+    <button id="toggle-log" data-action="toggle-log" aria-label="Analysis log" aria-controls="analysis-log"><kbd>`</kbd> Log</button>
+    <button class="open" data-action="browse" aria-label="Open files" title="Open files (o)">+ Open<span> files</span></button>
+  </nav>
+</header>
+<div class="workspace">
+<aside class="files-panel" id="files-panel" aria-label="Files">
+  <section class="queue frame">
+    <header class="frame-title">Files <span id="file-count">0</span></header>
+    <button class="queue-root" id="dropzone" data-action="browse" title="Add files to this session">
+      <span aria-hidden="true">▾</span> ~/session/<span class="spacer"></span><b>+</b>
+    </button>
+    <div class="file-list" id="file-list" role="group" aria-label="File queue"></div>
+    <footer class="bar"><small id="side-summary"></small><span class="spacer"></span><button data-action="clear" id="clear-files">clear</button></footer>
+  </section>
+  <section class="keys frame">
+    <header class="frame-title">Shortcuts</header>
+    <dl>
+      <dt>Open files</dt><dd><kbd>o</kbd></dd>
+      <dt>Toggle files</dt><dd><kbd>f</kbd></dd>
+      <dt>Batch view</dt><dd><kbd>b</kbd></dd>
+      <dt>Analysis log</dt><dd><kbd>`</kbd></dd>
+      <dt>Select file</dt><dd><kbd>j</kbd> <kbd>k</kbd></dd>
+      <dt>Switch tab</dt><dd><kbd>1</kbd>–<kbd>6</kbd></dd>
+    </dl>
+  </section>
+</aside>
+<main id="main" class="frame">
+<div class="error-banner" id="error" role="alert" hidden></div>
+<section id="empty-view" class="empty-view">
+  <h1 class="frame-title">Binary input</h1>
+  <div class="welcome">
+    <pre class="ascii-chip" aria-hidden="true">
+                  ╷  ╷  ╷  ╷  ╷  ╷  ╷  ╷  ╷  ╷  ╷  ╷  ╷  ╷  ╷  ╷  ╷  ╷  ╷  ╷
+            ╔═════╧══╧══╧══╧══╧══╧══╧══╧══╧══╧══╧══╧══╧══╧══╧══╧══╧══╧══╧══╧═════╗
+   <i>○</i>────╮   ║▪                                                                  ░║   ╭────<i>○</i>
+        ╰───╢   <b style="--row: 0">█████▄ ██  ██ ██████ ██████ ▄█████ ▄█████ ▄████▄ █████▄ ██████</b>   ╟───╯
+<em>◆</em>───────────╢   <b style="--row: 1">██  ██ ▀█▄▄█▀   ██   ██     ██     ██     ██  ██ ██  ██ ██    </b>   ╟───────────<em>◆</em>
+      ╭─────╢   <b style="--row: 2">█████▀   ██     ██   █████  ▀████▄ ██     ██  ██ █████▀ █████ </b>   ╟─────╮
+  <i>○</i>───╯  ╭──╢   <b style="--row: 3">██  ██   ██     ██   ██         ██ ██     ██  ██ ██     ██    </b>   ╟──╮  ╰───<i>○</i>
+<em>◆</em>────────╯  ╢   <b style="--row: 4">█████▀   ██     ██   ██████ █████▀ ▀█████ ▀████▀ ██     ██████</b>   ╟  ╰────────<em>◆</em>
+            ║░                                                                  ▪║
+            ╚═════╤══╤══╤══╤══╤══╤══╤══╤══╤══╤══╤══╤══╤══╤══╤══╤══╤══╤══╤══╤═════╝
+                  ╵  ╵  ╵  ╵  ╵  ╵  ╵  ╵  ╵  ╵  ╵  ╵  ╵  ╵  ╵  ╵  ╵  ╵  ╵  ╵</pre>
+    <h2>Binary analysis workbench</h2>
+    <p class="formats">ELF <span>·</span> PE <span>·</span> Mach-O <span>·</span> Firmware <span>·</span> Raw</p>
+    <button class="empty-drop" data-action="browse">Open files <kbd>o</kbd></button>
+    <p class="drop-hint">or drop binaries anywhere</p>
+  </div>
+  <small class="privacy">Files stay in this tab. Nothing is uploaded.</small>
+</section>
+<section class="file-view" id="file-view" hidden>
+<header class="bar file-header"><strong id="file-name"></strong><span class="muted" id="file-size"></span><span class="badge" id="file-status"></span><span class="spacer"></span><span class="muted key-hint"><kbd>1–6</kbd> tabs</span><button class="remove" data-action="remove" aria-label="Remove file" title="Remove file (Delete)">[×]</button></header>
+<nav id="subfile-breadcrumb" class="subfile-breadcrumb" aria-label="Container path" hidden></nav>
+<div class="classification-band" id="classification-band"></div>
+<div class="tabs" role="tablist" aria-label="File views"><button id="tab-classification" role="tab" aria-controls="classification-view" data-tab="classification" aria-selected="true">classification</button><button id="tab-entropy" role="tab" aria-controls="entropy-view" data-tab="entropy" aria-selected="false">entropy</button><button id="tab-hex" role="tab" aria-controls="hex-view" data-tab="hex" aria-selected="false">hex</button><button id="tab-json" role="tab" aria-controls="json-view" data-tab="json" aria-selected="false">json</button><button id="tab-strings" role="tab" aria-controls="strings-view" data-tab="strings" aria-selected="false">strings</button><button id="tab-certificates" role="tab" aria-controls="certificates-view" data-tab="certificates" aria-selected="false">certificates<span class="tab-count" id="certificates-count" aria-hidden="true"></span></button></div>
+<section class="tab-panel classification-view" id="classification-view" role="tabpanel" aria-labelledby="tab-classification"><div id="classification-content"></div><section class="panel profile-panel"><header>[ entropy profile ] <span class="muted" id="profile-mean"></span></header><div class="panel-body"><canvas id="hero-profile" width="1024" height="1" aria-label="Entropy profile; click to inspect an offset" tabindex="0"></canvas></div></section></section>
+<section class="tab-panel entropy-workspace" id="entropy-view" role="tabpanel" aria-labelledby="tab-entropy" hidden>
+<div class="entropy-center">
+<div class="toolbar"><div class="segments" aria-label="Map layout"><button data-curve="hilbert" class="active">hilbert</button><button data-curve="linear">linear</button></div><div class="segments" aria-label="Map colors"><button data-mode="entropy" class="active">entropy</button><button data-mode="bytes">byte class</button></div><span class="range-label" id="map-range"></span><button data-action="view-back" title="Previous view (Alt+Left)" aria-label="Previous view">←</button><button data-action="view-forward" title="Next view (Alt+Right)" aria-label="Next view">→</button><button data-action="zoom-out" title="Zoom out (x)">− out</button><button data-action="zoom-in" title="Zoom in (z)">+ in</button><button data-action="zoom-fit" title="Fit (0)">fit</button></div>
+<div class="map-stage" id="map-stage"><div class="map-frame" id="map-frame" tabindex="0" aria-label="Binary entropy map; scroll to zoom, drag to pan, Alt+Left returns to the previous view"><div id="map-world" class="map-world"><canvas id="entropy-map" width="256" height="256" aria-label="Binary entropy raster"></canvas><div id="map-details"></div><div id="cursor-box" class="map-box cursor-box" hidden></div><div id="hover-box" class="map-box hover-box" hidden></div></div><span id="map-progress" class="map-progress" role="status"></span><div id="map-overview" class="map-overview" title="Whole-file overview; click or drag to navigate"><canvas id="map-minimap" width="128" height="128"></canvas><div id="minimap-view"></div></div></div></div>
+<div class="map-legend"><span id="entropy-legend">0 <canvas id="legend" width="161" height="1"></canvas> 8 bits/byte <span class="muted">cyan ≥ 7.2</span></span><span id="byte-legend" hidden><i class="swatch zero"></i> 0x00 <i class="swatch control"></i> control <i class="swatch ascii"></i> ascii <i class="swatch high"></i> 0x80–0xfe <i class="swatch ff"></i> 0xff</span><span class="spacer"></span><small class="muted key-hint"><kbd>drag</kbd> pan <kbd>wheel</kbd> zoom at pointer <kbd>Alt+←/→</kbd> history</small></div>
+<div class="overview-strip"><div id="strip-ticks" class="strip-ticks"></div><div class="strip-frame"><canvas id="entropy-profile" width="1024" height="1" tabindex="0" aria-label="File entropy overview; click to move the cursor"></canvas><div id="view-bracket" hidden></div><div id="strip-cursor"></div></div></div>
+</div>
+<aside class="entropy-inspector" aria-label="Entropy inspector">
+<header class="bar"><span>[ hex ]</span><button data-action="open-hex">open</button><span class="spacer"></span><span class="badge accent" id="probe-kind">cursor</span></header><div class="mini-hex" id="mini-hex"></div>
+<section class="inspector-section"><h2>[ location ]</h2><dl><dt>offset hex</dt><dd id="probe-hex">—</dd><dt>offset dec</dt><dd id="probe-dec">—</dd><dt>cell</dt><dd id="probe-cell">—</dd><dt>range</dt><dd id="probe-range">—</dd></dl></section>
+<section class="inspector-section"><h2>[ entropy ]</h2><div class="metric"><span class="muted" id="entropy-label">shannon, cell</span><strong id="entropy-value">—</strong><small class="muted">/ 8</small></div><meter id="entropy-meter" min="0" max="8" value="0" aria-label="Shannon entropy"></meter><small id="entropy-class">—</small></section>
+<section class="inspector-section"><h2>[ complexity ]</h2><div class="metric"><span class="muted">deflate ratio</span><strong id="complexity-value">—</strong></div><meter id="complexity-meter" min="0" max="1" value="0" aria-label="DEFLATE ratio"></meter><small id="complexity-class">—</small><small class="muted" id="complexity-window"></small></section>
+<section class="inspector-section"><h2>[ byte histogram ]</h2><canvas id="histogram" width="256" height="48" aria-label="Frequency histogram for the probe window"></canvas><div class="strip-ticks"><span>0x00</span><span>0x80</span><span>0xff</span></div><small id="histogram-summary"></small></section>
+</aside>
+</section>
+<section class="tab-panel hex-workspace" id="hex-view" role="tabpanel" aria-labelledby="tab-hex" hidden>
+<div class="hex-center"><div class="toolbar hex-toolbar"><label>columns <select id="hex-columns" aria-label="Hex columns"><option>8</option><option selected>16</option><option>24</option><option>32</option></select></label><label>group <select id="hex-group" aria-label="Byte grouping"><option>1</option><option>2</option><option selected>4</option><option>8</option></select></label><label>offset <select id="hex-offset" aria-label="Offset base"><option value="hex">hex</option><option value="dec">dec</option></select></label><select id="hex-encoding" aria-label="Text encoding"><option value="ascii">ascii</option><option value="latin1">latin-1</option><option value="cp437">cp437 (dos)</option><option value="ebcdic">ebcdic (cp037)</option><option value="utf16le">utf-16le</option><option value="utf16be">utf-16be</option></select><label class="goto-label">goto <input id="goto-offset" aria-label="Go to offset" placeholder="0x… / +16 / 50%" spellcheck="false"></label></div>
+<div class="hex-content"><div class="hex-viewport" id="hex-viewport" tabindex="0" role="region" aria-label="Hex bytes"><div id="hex-head" class="hex-row hex-head"></div><div id="hex-rows"></div></div><div class="hex-track" id="hex-track" role="slider" tabindex="0" aria-label="Scroll through binary" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><canvas id="hex-profile" width="1" height="1024"></canvas><div id="hex-thumb"></div><div id="hex-cursor-tick"></div></div></div>
+<footer class="toolbar hex-footer"><span id="hex-location"></span><span class="muted" id="hex-row-info"></span><span class="accent-text" id="hex-selection-info"></span><span class="spacer"></span><small class="muted key-hint"><kbd>shift</kbd> select <kbd>pgup/pgdn</kbd> page <kbd>g</kbd> goto</small></footer></div>
+<aside class="data-inspector" aria-label="Data inspector"><header class="bar"><span>[ data inspector ]</span><span class="spacer"></span><div class="segments"><button data-endian="little" class="active">le</button><button data-endian="big">be</button></div></header><div class="inspector-note" id="endian-note"></div><div id="data-values"></div><section class="inspector-section" id="selection-panel" hidden><h2>[ selection ]</h2><div id="selection-size"></div><small id="selection-entropy"></small><div><button data-action="copy-selection">copy hex</button><button data-action="download-selection">download</button><button data-action="strings-in-selection">strings</button><button data-action="clear-selection">clear</button></div></section></aside>
+</section>
+<section class="tab-panel json-view" id="json-view" role="tabpanel" aria-labelledby="tab-json" hidden><header class="bar"><span class="muted" id="json-meta"></span><span class="spacer"></span><button data-action="copy-json" id="json-copy">copy</button><button data-action="download-json">download</button></header><pre id="jsonRaw"></pre></section>
+<section class="tab-panel strings-workspace" id="strings-view" role="tabpanel" aria-labelledby="tab-strings" hidden>
+  <div class="strings-center">
+    <div class="toolbar strings-toolbar">
+      <input id="strings-search" class="strings-search" type="search" placeholder="search strings  /" spellcheck="false" autocomplete="off" aria-label="Search strings">
+      <button type="button" id="strings-case" class="toggle" aria-pressed="false" aria-label="Match case" title="Match case">Aa</button>
+      <button type="button" id="strings-regex" class="toggle" aria-pressed="false" aria-label="Regular expression" title="Regular expression">.*</button>
+      <label>min <input id="strings-min" class="strings-min" type="number" min="3" max="255" value="4" aria-label="Minimum length in characters"></label>
+      <select id="strings-scope" aria-label="Search scope"></select>
+      <span class="spacer"></span>
+      <button type="button" data-strings-export="txt" aria-label="Export as text" title="Export the listed strings as text">↓ txt</button>
+      <button type="button" data-strings-export="csv" aria-label="Export as CSV" title="Export the listed strings as CSV">↓ csv</button>
+      <button type="button" data-strings-export="json" aria-label="Export as JSON" title="Export the listed strings as JSON">↓ json</button>
+    </div>
+    <div class="strings-chips">
+      <div class="chip-group" id="strings-encodings" role="group" aria-label="Encodings"></div>
+      <div class="chip-group" id="strings-tags" role="group" aria-label="Tags"></div>
+    </div>
+    <div class="strings-status-line"><span id="strings-status" role="status"></span><span id="strings-problem" class="strings-problem" role="alert" hidden></span></div>
+    <div class="strings-grid" id="strings-grid" role="grid" aria-label="Strings" aria-rowcount="1" aria-multiselectable="true" tabindex="0">
+      <div class="strings-row strings-head" id="strings-head" role="row" aria-rowindex="1"></div>
+      <div class="strings-scroller" id="strings-scroller">
+        <div id="strings-spacer"></div>
+        <div class="strings-rows" id="strings-rows" role="rowgroup"></div>
+      </div>
+    </div>
+    <footer class="toolbar strings-footer"><small class="muted key-hint"><kbd>/</kbd> search <kbd>↑/↓</kbd> move <kbd>shift</kbd> extend <kbd>enter</kbd> show in hex <kbd>ctrl/cmd+c</kbd> copy</small></footer>
+  </div>
+  <aside class="strings-inspector" id="strings-inspector" aria-label="String details"></aside>
+</section>
+<section class="tab-panel certificates-workspace" id="certificates-view" role="tabpanel" aria-labelledby="tab-certificates" hidden>
+  <div class="certificates-list">
+    <header class="bar">
+      <input id="certificates-filter" class="certificates-filter" type="search" placeholder="filter certificates" title="Matches subject, issuer, serial number and SHA-256" spellcheck="false" aria-label="Filter certificates">
+      <button type="button" data-certificates-export="pem" aria-label="Export distinct certificates as PEM" title="Export distinct certificates as one PEM file">↓ pem</button>
+      <button type="button" data-certificates-export="json" aria-label="Export the certificate report as JSON" title="Export the certificate report as JSON">↓ json</button>
+    </header>
+    <p class="certificates-status" id="certificates-status" role="status"></p>
+    <div class="certificates-tree" id="certificates-tree" role="tree" aria-label="Certificates" tabindex="0"></div>
+  </div>
+  <aside class="certificates-detail" id="certificates-detail" aria-label="Certificate details"></aside>
+</section>
+</section>
+<section class="batch-view" id="batch" aria-label="Batch classification results" hidden>
+<header class="bar"><strong>batch</strong><span class="muted" id="batch-summary" role="status"></span><span class="spacer"></span><button data-action="browse">+ add files</button><button data-action="export-csv">↓ csv</button><button data-action="export-json">↓ json</button><button data-action="clear" class="danger">clear files</button></header>
+<div class="batch-controls"><div class="tabs" aria-label="Batch filters"><button data-filter="all" class="active">all <span id="count-all">0</span></button><button data-filter="done">done <span id="count-done">0</span></button><button data-filter="error">failed <span id="count-error">0</span></button><button data-filter="pending">pending <span id="count-pending">0</span></button></div><select id="batch-sort" aria-label="Sort files"><option value="queue">sort: queue order</option><option value="name">sort: name</option><option value="size">sort: size</option><option value="confidence">sort: confidence</option><option value="entropy">sort: mean entropy</option></select></div>
+<progress id="batch-progress" max="1" value="0" aria-label="Files processed"></progress><div id="batch-tallies" class="batch-tallies"></div>
+<div class="batch-table-wrap"><table class="batch-table" aria-label="Classification results"><thead><tr><th scope="col">status</th><th scope="col">file</th><th scope="col">isa</th><th scope="col">bits</th><th scope="col">endian</th><th scope="col">format</th><th scope="col">conf</th><th scope="col">source</th><th scope="col">size</th><th scope="col">entropy</th><th scope="col">ms</th></tr></thead><tbody id="batch-rows"></tbody></table><p id="batch-no-match" class="muted" hidden>no files match this filter</p></div>
+</section>
+<section class="all-certificates-view" id="all-certificates" aria-label="Certificates in all files" hidden>
+  <header class="bar">
+    <strong>certificates</strong>
+    <span class="muted" id="all-certificates-scope"></span>
+    <span class="spacer"></span>
+    <span class="muted">download all</span>
+    <button type="button" data-all-certificates-export="pem" title="Download the distinct certificates as one PEM file">↓ pem bundle</button>
+    <button type="button" data-all-certificates-export="pem-zip" title="Download each distinct certificate as a PEM file, in one ZIP archive">↓ pem .zip</button>
+    <button type="button" data-all-certificates-export="der-zip" title="Download each distinct certificate as a DER file, in one ZIP archive">↓ der .zip</button>
+    <button type="button" data-all-certificates-export="json" title="Download the files, the distinct certificates, their issuer links and every copy as JSON">↓ json</button>
+  </header>
+  <div class="certificates-workspace">
+    <div class="certificates-list">
+      <header class="bar">
+        <input id="all-certificates-filter" class="certificates-filter" type="search" placeholder="filter certificates" title="Matches subject, issuer, serial number, SHA-256 and file name" spellcheck="false" aria-label="Filter all certificates">
+      </header>
+      <p class="certificates-status" id="all-certificates-status" role="status"></p>
+      <div class="certificates-tree" id="all-certificates-tree" role="tree" aria-label="All certificates" tabindex="0"></div>
+    </div>
+    <aside class="certificates-detail" id="all-certificates-detail" aria-label="Certificate details"></aside>
+  </div>
+</section>
+</main>
+</div>
+<section class="analysis-log frame" id="analysis-log" aria-label="Analysis log" hidden>
+  <header class="frame-title">Analysis log</header>
+  <div class="log-tools">
+    <button data-action="clear-log">clear</button>
+    <button data-action="toggle-log" aria-label="Close log" title="Close log">[×]</button>
+  </div>
+  <div id="log-lines" role="log" aria-live="polite"></div>
+</section>
+<footer class="status-bar" aria-label="Workbench status"><span id="status-mode" class="status-mode">CLASSIFY</span><span id="status-file">no file</span><span id="status-classification"></span><span id="status-cursor"></span><span class="spacer"></span><span id="status-counts">0 files</span><span id="status-engine">loading engine</span></footer>
+<div class="drag-overlay" id="drag-overlay" hidden>
+  <div>
+    <pre class="drop-icon" aria-hidden="true"><b>     ░░
+     ▒▒
+     ██
+  ▀██████▀
+    ▀██▀</b>
+╭──      ──╮
+╰──────────╯</pre>
+    <strong>Drop files to analyze</strong>
+    <span>Files stay on this device.</span>
+  </div>
+</div>
+<div class="context-menu" id="context-menu" role="menu" hidden><button role="menuitem" data-action="open-hex">open in hex</button><button role="menuitem" data-action="copy-offset">copy offset</button><button role="menuitem" data-action="strings-here">show strings here</button><button role="menuitem" data-action="zoom-in">zoom in here</button><button role="menuitem" data-action="zoom-fit">fit entire file</button><button role="menuitem" data-action="download-file">download binary</button></div>
+<input type="file" id="fileinput" multiple aria-label="Choose binary files" hidden><div id="announcement" class="sr-only" role="status" aria-live="polite"></div>
+</div>
+<script type="module" src="./workbench.js"></script>
+</body>
+</html>
