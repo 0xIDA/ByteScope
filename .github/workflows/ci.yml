@@ -1,0 +1,124 @@
+name: Desktop
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_PROFILE_RELEASE_LTO: "false"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+  CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"
+  LZMA_API_STATIC: "1"
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            platform: windows-x86_64
+          - os: ubuntu-24.04
+            platform: linux-x86_64
+          - os: macos-15
+            platform: macos-arm64
+          - os: macos-15-intel
+            platform: macos-x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libasound2-dev libfontconfig1-dev libfreetype6-dev libxkbcommon-x11-dev libxkbcommon-dev libwayland-dev libxcb1-dev libx11-xcb-dev libssl-dev libvulkan-dev libclang-dev libzstd-dev
+      - name: Test desktop and check version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            version=$(cargo pkgid --manifest-path crates/Cargo.toml -p zrax-desktop | sed 's/.*[#@]//')
+            test "$GITHUB_REF_NAME" = "v$version"
+          fi
+          cargo test --locked --release --manifest-path crates/Cargo.toml -p zrax-desktop --features runtime-shaders
+      - name: Build macOS disk image
+        if: runner.os == 'macOS'
+        run: |
+          ./build-macos.sh
+          cp crates/target/macos/ByteScope-*-macos-$(uname -m).dmg ByteScope-${{ matrix.platform }}.dmg
+      - name: Build portable app
+        if: runner.os != 'macOS'
+        shell: bash
+        run: |
+          cargo build --release --locked --manifest-path crates/Cargo.toml -p zrax-desktop --features runtime-shaders
+          mkdir -p ByteScope/licenses
+          cp LICENSE-* web/fonts/*-OFL.txt docs/third-party-firmware-parsers.txt ByteScope/licenses/
+          cp crates/apeiron-core/LICENSE ByteScope/licenses/Apeiron.txt
+      - name: Package and check Windows app
+        if: runner.os == 'Windows'
+        run: |
+          Copy-Item crates/target/release/ByteScope.exe ByteScope/
+          Compress-Archive -Path ByteScope -DestinationPath ByteScope-${{ matrix.platform }}.zip
+          Expand-Archive ByteScope-${{ matrix.platform }}.zip -DestinationPath check
+          $exe = Resolve-Path check/ByteScope/ByteScope.exe
+          $pe = [System.Reflection.PortableExecutable.PEReader]::new([IO.File]::OpenRead($exe))
+          try {
+            if ($pe.PEHeaders.CoffHeader.Machine -ne 'Amd64' -or $pe.PEHeaders.PEHeader.Subsystem -ne 'WindowsGui') {
+              throw 'Expected a Windows x64 GUI application'
+            }
+          } finally { $pe.Dispose() }
+          $app = Start-Process $exe -ArgumentList 'tests/fixtures/certificates/chain.pem' -PassThru
+          try {
+            for ($i=0; $i -lt 60; $i++) {
+              Start-Sleep -Milliseconds 500
+              $app.Refresh()
+              if ($app.HasExited) { throw "ByteScope exited with code $($app.ExitCode)" }
+              if ($app.MainWindowTitle -eq 'ByteScope' -and $app.Responding) { break }
+            }
+            if ($i -eq 60) { throw 'ByteScope did not open a responsive window' }
+          } finally { if (!$app.HasExited) { $app.Kill() } }
+      - name: Package Linux app
+        if: runner.os == 'Linux'
+        run: |
+          cp crates/target/release/ByteScope ByteScope/
+          ldd ByteScope/ByteScope | tee libraries.txt
+          if grep -q 'not found' libraries.txt; then exit 1; fi
+          tar czf ByteScope-${{ matrix.platform }}.tar.gz ByteScope
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ByteScope-${{ matrix.platform }}
+          path: ByteScope-${{ matrix.platform }}.*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ByteScope-*
+          merge-multiple: true
+          path: dist
+      - name: Publish packages
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum ByteScope-* > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "ByteScope $GITHUB_REF_NAME" --generate-notes ByteScope-* SHA256SUMS
